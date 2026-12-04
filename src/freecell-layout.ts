@@ -1,6 +1,7 @@
 // Where FreeCell's places and cards sit at whatever width the page gives us (no DOM). The view both draws
 // from this and hit-tests against it, so a tap always lands on the card the player aimed at.
 import { CASCADE_COUNT, FOUNDATION_COUNT, places, type GameState, type Place } from './freecell-logic'
+import { FACE_UP_FAN_STEP } from './cards'
 import { pointInRect, type Rect } from './solitaire-rules'
 
 export type { Rect } from './solitaire-rules'
@@ -15,7 +16,7 @@ export const GAP_X = 12
 export const GAP_Y = 20 // between the top row and the cascades
 export const MARGIN = 12
 // The fan step a cascade uses while it has room.
-export const FULL_FAN_STEP = 36
+export const FULL_FAN_STEP = FACE_UP_FAN_STEP
 // The strip at the top of a card where its rank and suit are drawn. However long a cascade grows, its fan
 // step never drops below this, so every card's rank and suit stay showing.
 export const INDEX_H = 30
