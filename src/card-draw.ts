@@ -94,3 +94,18 @@ export function drawEmptySlot(ctx: CanvasRenderingContext2D, rect: Rect, label =
 
   ctx.restore()
 }
+
+// The colour a hint lights cards in.
+const LIT = '#ffe08a'
+
+// An outline around a card, or around cards fanned together, in the hint's colour: solid around cards to
+// move, dashed around where they go.
+export function drawHintOutline(ctx: CanvasRenderingContext2D, rect: Rect, dashed: boolean): void {
+  ctx.save()
+  roundedCardPath(ctx, rect)
+  ctx.strokeStyle = LIT
+  ctx.lineWidth = 4 * scaleOf(rect)
+  ctx.setLineDash(dashed ? [10 * scaleOf(rect), 7 * scaleOf(rect)] : [])
+  ctx.stroke()
+  ctx.restore()
+}

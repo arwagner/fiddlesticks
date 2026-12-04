@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { test, expect, beforeEach } from 'vitest'
 import { setupFreeCell } from './freecell'
-import { CASCADE_COUNT, fullDeck, newGame, places, type Card, type GameState, type Place } from './freecell-logic'
-import { freeCellLayout, placeRect, cascadeCardRects, type Rect } from './freecell-layout'
+import {
+  CASCADE_COUNT,
+  fullDeck,
+  newGame,
+  places,
+  type Card,
+  type GameState,
+  type Move,
+  type Place,
+} from './freecell-logic'
+import { freeCellLayout, placeRect, cascadeCardRects, hintRects, type Rect } from './freecell-layout'
+import { firstMoveToWin } from './freecell-solver'
+import type { Search } from './freecell-search'
 import { drag, press, type PagePoint } from './gestures.test-helper'
 import { seeded } from './seeded.test-helper'
 import { rankLabels, pips } from './cards'
@@ -14,15 +25,43 @@ const layout = freeCellLayout(WIDTH)
 // Each card index drawn since the canvas was last cleared: its text ("9♠") and where it was written.
 let written: { text: string; x: number; y: number }[] = []
 
+// Each hint outline drawn since the canvas was last cleared: the box its path spans, and whether it is dashed.
+let outlines: { box: Rect; dashed: boolean }[] = []
+
+// The colour card-draw.ts draws a hint in.
+const LIT = '#ffe08a'
+
 // Tells the board its container has been resized, as the browser's ResizeObserver would.
 let resize: () => void = () => undefined
 
 // jsdom has no layout and draws nothing: the container reports a width, the canvas sits at the page's origin
 // as wide as the container, and its context only notes the card indexes written on it.
 function stubLayoutAndCanvas(): void {
+  let path: { x: number; y: number }[] = []
+  let dash: number[] = []
   const recorded: Record<string, unknown> = {
     clearRect: () => {
       written = []
+      outlines = []
+    },
+    beginPath: () => {
+      path = []
+    },
+    moveTo: (x: number, y: number) => path.push({ x, y }),
+    arcTo: (x1: number, y1: number, x2: number, y2: number) => path.push({ x: x1, y: y1 }, { x: x2, y: y2 }),
+    setLineDash: (segments: number[]) => {
+      dash = segments
+    },
+    stroke: () => {
+      if (recorded.strokeStyle !== LIT) {
+        return
+      }
+
+      const xs = path.map((point) => point.x)
+      const ys = path.map((point) => point.y)
+      const [x, y] = [Math.min(...xs), Math.min(...ys)]
+
+      outlines.push({ box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, dashed: dash.length > 0 })
     },
     fillText: (text: string, x: number, y: number) => {
       written.push({ text, x, y })
@@ -37,7 +76,10 @@ function stubLayoutAndCanvas(): void {
 
       return target[name]
     },
-    set: () => true,
+    set: (target, name: string, value: unknown) => {
+      target[name] = value
+      return true
+    },
   })
 
   HTMLCanvasElement.prototype.getContext = (() => context) as unknown as HTMLCanvasElement['getContext']
@@ -82,6 +124,7 @@ function whereIs(text: string): Place | null {
 beforeEach(() => {
   document.body.innerHTML = ''
   written = []
+  outlines = []
   stubLayoutAndCanvas()
 })
 
@@ -106,12 +149,18 @@ function table(
   }
 }
 
-function mount(createGame: () => GameState) {
+// The solver, answering at once rather than in a worker.
+const searchNow: Search = (state) => Promise.resolve(firstMoveToWin({ ...state, past: [] }))
+
+// Lets the searches the board started answer.
+const searchesEnd = () => new Promise((resolve) => setTimeout(resolve))
+
+function mount(createGame: () => GameState, search: Search = searchNow) {
   const element = document.createElement('div')
   let width = WIDTH
   Object.defineProperty(element, 'clientWidth', { get: () => width })
   document.body.appendChild(element)
-  setupFreeCell(element, createGame)
+  setupFreeCell(element, createGame, search)
 
   const canvas = element.querySelector<HTMLCanvasElement>('#freecell-canvas')!
   const at =
@@ -132,6 +181,7 @@ function mount(createGame: () => GameState) {
     status: () => element.querySelector('#freecell-status')!.textContent,
     undoButton: () => element.querySelector<HTMLButtonElement>('#freecell-undo')!,
     newButton: () => element.querySelector<HTMLButtonElement>('#freecell-new')!,
+    hintButton: () => element.querySelector<HTMLButtonElement>('#freecell-hint')!,
   }
 }
 
@@ -315,4 +365,142 @@ test('a resize in the middle of a drag puts the lifted cards back', () => {
   pointer('pointerup', board.place(cascade(1)), 1)
 
   expect(board.undoButton().disabled).toBe(true)
+})
+
+const bySuit = (suit: Card['suit']) => fullDeck().filter((each) => each.suit === suit)
+
+// Nothing can move: a red card at the foot of every cascade and a King in every free cell.
+function stuck(): GameState {
+  const reds = [2, 4, 6, 8].flatMap((rank) => [card(rank, 'hearts'), card(rank, 'diamonds')])
+  const kings = (['hearts', 'diamonds', 'clubs', 'spades'] as const).map((suit) => card(13, suit))
+
+  return table(
+    reds.map((red) => [red]),
+    kings,
+  )
+}
+
+test('Hint outlines the cards of a move toward a win, and dashes round where they go', async () => {
+  const state = newGame(seeded(1))
+  const board = mount(() => state)
+
+  await searchesEnd()
+  expect(outlines).toEqual([])
+
+  press(board.hintButton)
+
+  const rects = hintRects(firstMoveToWin(state)!, state, layout)
+
+  expect(outlines).toEqual([
+    { box: rects.cards, dashed: false },
+    { box: rects.to, dashed: true },
+  ])
+})
+
+// One pour from solved: the King of spades is the last card left.
+function oneFromSolved(): GameState {
+  return table(
+    [[card(13, 'spades')]],
+    [null, null, null, null],
+    [bySuit('hearts'), bySuit('diamonds'), bySuit('clubs'), bySuit('spades').slice(0, -1)],
+  )
+}
+
+test('a move puts the hint away', async () => {
+  const state = oneFromSolved()
+  const board = mount(() => state)
+
+  await searchesEnd()
+  press(board.hintButton)
+  expect(outlines).toHaveLength(2)
+
+  press(board.card(state, 0, 0))
+
+  expect(board.status()).toBe('Solved! All 52 cards are on the foundations.')
+  expect(outlines).toEqual([])
+})
+
+test('Hint is disabled once the game is solved', async () => {
+  const state = oneFromSolved()
+  const board = mount(() => state)
+
+  await searchesEnd()
+  expect(board.hintButton().disabled).toBe(false)
+
+  press(board.card(state, 0, 0))
+  await searchesEnd()
+
+  expect(board.hintButton().disabled).toBe(true)
+})
+
+test('Hint is disabled from the deal when there is no way to win, and enabled again on a deal that can be won', async () => {
+  let deal = stuck
+  const board = mount(() => deal())
+
+  await searchesEnd()
+  expect(board.hintButton().disabled).toBe(true)
+
+  deal = () => newGame(seeded(1))
+  press(board.newButton)
+  await searchesEnd()
+
+  expect(board.hintButton().disabled).toBe(false)
+})
+
+test('a move to where the search finds no way to win disables Hint, and undoing it enables Hint again', async () => {
+  // This search finds no way to win once the free cells hold a card.
+  const search: Search = (state) =>
+    Promise.resolve(state.freeCells.some((each) => each) ? null : { from: cascade(0), to: freeCell(0), count: 1 })
+  const state = newGame(seeded(1))
+  const board = mount(() => state, search)
+
+  await searchesEnd()
+  expect(board.hintButton().disabled).toBe(false)
+
+  drag([board.card(state, 0, 6), board.place(freeCell(0))])
+  await searchesEnd()
+  expect(board.hintButton().disabled).toBe(true)
+
+  press(board.undoButton)
+  await searchesEnd()
+  expect(board.hintButton().disabled).toBe(false)
+})
+
+test('Hint pressed while the search runs shows the move when the search ends', async () => {
+  const pending: ((move: Move | null) => void)[] = []
+  const state = newGame(seeded(1))
+  const board = mount(
+    () => state,
+    () => new Promise((resolve) => pending.push(resolve)),
+  )
+
+  expect(board.hintButton().disabled).toBe(false)
+
+  press(board.hintButton)
+  expect(outlines).toEqual([])
+
+  const move = firstMoveToWin(state)!
+  pending[0](move)
+  await searchesEnd()
+
+  const rects = hintRects(move, state, layout)
+  expect(outlines).toEqual([
+    { box: rects.cards, dashed: false },
+    { box: rects.to, dashed: true },
+  ])
+})
+
+test('an answer about an arrangement the player has moved on from is dropped', async () => {
+  const pending: ((move: Move | null) => void)[] = []
+  let seed = 1
+  const board = mount(
+    () => newGame(seeded(seed++)),
+    () => new Promise((resolve) => pending.push(resolve)),
+  )
+
+  press(board.newButton)
+  pending[0](null)
+  await searchesEnd()
+
+  expect(board.hintButton().disabled).toBe(false)
 })

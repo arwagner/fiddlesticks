@@ -230,6 +230,12 @@ cards of the other colour one rank lower are already on foundations. Aces and Tw
 All 52 cards on the foundations.
 _Avoid_: Complete, won
 
+**Hint**:
+One move toward a win: the cards it takes are outlined, and where they go has a dashed outline. After every
+move the game searches for a way to win from the new arrangement; Hint is enabled while there is one, and
+disabled when the search finds none.
+_Avoid_: Tip, clue, suggestion
+
 **Layout**:
 The board's geometry at one width: where every place and every card is drawn, and so what a point hits.
 _Avoid_: Arrangement (that is where the cards are), geometry

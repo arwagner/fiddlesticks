@@ -1,6 +1,6 @@
 // Where FreeCell's places and cards sit at whatever width the page gives us (no DOM). The view both draws
 // from this and hit-tests against it, so a tap always lands on the card the player aimed at.
-import { CASCADE_COUNT, FOUNDATION_COUNT, places, type GameState, type Place } from './freecell-logic'
+import { CASCADE_COUNT, FOUNDATION_COUNT, places, type GameState, type Move, type Place } from './freecell-logic'
 import { FACE_UP_FAN_STEP } from './cards'
 import { pointInRect, type Rect } from './solitaire-rules'
 
@@ -157,4 +157,21 @@ export function hitTest(point: Point, state: GameState, layout: Layout): Hit | n
   }
 
   return null
+}
+
+// Where a hint draws a move: around the cards it takes, from the top of the first to the foot of the last,
+// and around where they go: the foot of a cascade with cards, or the place itself.
+export function hintRects(hint: Move, state: GameState, layout: Layout): { cards: Rect; to: Rect } {
+  const taken =
+    hint.from.kind === 'cascade'
+      ? cascadeCardRects(hint.from.index, state, layout).slice(-hint.count)
+      : [placeRect(hint.from, layout)]
+  const first = taken[0]
+  const last = taken[taken.length - 1]
+  const foot = hint.to.kind === 'cascade' ? cascadeCardRects(hint.to.index, state, layout).at(-1) : undefined
+
+  return {
+    cards: { ...first, h: last.y + last.h - first.y },
+    to: foot ?? placeRect(hint.to, layout),
+  }
 }
