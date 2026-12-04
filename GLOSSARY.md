@@ -135,6 +135,47 @@ Either one pair with more bridges than the solution, pointed out and left as it 
 settle from the bridges already laid, set to its level.
 _Avoid_: Tip, clue
 
+## Decant
+
+**Shelf**:
+The tube and every bottle, as the board shows them.
+_Avoid_: Board (in UI text), rack
+
+**Bottle**:
+Holds a few layers of sand. Every bottle is the same size.
+_Avoid_: Tube (that is the tall one), glass, vial
+
+**Tube**:
+The tall bottle at the left of the shelf. It holds three bottles of sand and one layer more, and is dealt with
+one layer of its color, so only that color can ever go in. Sand never comes back out of it.
+_Avoid_: Bottle (when the tube is meant), reservoir, column
+
+**Layer**:
+One unit of one color of sand: a bottle's capacity is counted in layers.
+_Avoid_: Block, unit
+
+**Band**:
+Layers of one color lying together in a bottle. A pour takes the band at the top.
+_Avoid_: Run (that is Nonogram's), stack
+
+**Spare bottle**:
+A bottle dealt empty, the room the player has to work in.
+_Avoid_: Empty, free bottle
+
+**Pour**:
+Moving the band at the top of one bottle onto another whose top is the same color, or into an empty one: as
+much of it as fits. One step undo can take back.
+_Avoid_: Move (in UI text), tip
+
+**Hint**:
+A pour from a way to finish the shelf that the solver finds from the shelf as it stands: the bottle to pour
+from is lit, the one to pour into ringed.
+_Avoid_: Tip, clue
+
+**Solved**:
+The tube full, and every bottle empty or full of one color.
+_Avoid_: Complete, won (in UI text)
+
 ## Cards
 
 Terms shared by the card games (Solitaire, FreeCell). Each game's own piles get their own section.
@@ -229,6 +270,12 @@ cards of the other colour one rank lower are already on foundations. Aces and Tw
 **Solved**:
 All 52 cards on the foundations.
 _Avoid_: Complete, won
+
+**Hint**:
+One move toward a win: the cards it takes are outlined, and where they go has a dashed outline. After every
+move the game searches for a way to win from the new arrangement; Hint is enabled while there is one, and
+disabled when the search finds none.
+_Avoid_: Tip, clue, suggestion
 
 **Layout**:
 The board's geometry at one width: where every place and every card is drawn, and so what a point hits.

@@ -9,6 +9,7 @@ import {
   hitTest,
   boardHeight,
   boardPoint,
+  hintRects,
   type Rect,
 } from './freecell-layout'
 
@@ -174,4 +175,43 @@ test('a point on the page maps onto the board inside the canvas, scaled to the b
 
   expect(boardPoint(101, 51, content, layout)).toEqual({ x: 0, y: 0 })
   expect(boardPoint(301, 151, content, layout)).toEqual({ x: 400, y: 200 })
+})
+
+test('a hint is drawn around the cards it takes and around the foot of the cascade they go onto', () => {
+  const state = newGame(seeded(1))
+  const layout = freeCellLayout(800)
+  const from = cascadeCardRects(0, state, layout)
+  const onto = cascadeCardRects(1, state, layout)
+  const rects = hintRects(
+    { from: { kind: 'cascade', index: 0 }, to: { kind: 'cascade', index: 1 }, count: 2 },
+    state,
+    layout,
+  )
+
+  expect(rects.cards).toEqual({
+    ...from[from.length - 2],
+    h: from[from.length - 1].y + layout.cardH - from[from.length - 2].y,
+  })
+  expect(rects.to).toEqual(onto[onto.length - 1])
+})
+
+test('a hint into a free cell, a foundation or an empty cascade is drawn around the place', () => {
+  const state = newGame(seeded(1))
+  const layout = freeCellLayout(800)
+  const freeCell: Place = { kind: 'free-cell', index: 2 }
+  const foundation: Place = { kind: 'foundation', index: 0 }
+  const empty: Place = { kind: 'cascade', index: 7 }
+
+  state.cascades[7] = []
+
+  expect(hintRects({ from: { kind: 'cascade', index: 0 }, to: freeCell, count: 1 }, state, layout).to).toEqual(
+    placeRect(freeCell, layout),
+  )
+  expect(hintRects({ from: freeCell, to: foundation, count: 1 }, state, layout)).toEqual({
+    cards: placeRect(freeCell, layout),
+    to: placeRect(foundation, layout),
+  })
+  expect(hintRects({ from: { kind: 'cascade', index: 0 }, to: empty, count: 1 }, state, layout).to).toEqual(
+    placeRect(empty, layout),
+  )
 })

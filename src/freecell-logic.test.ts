@@ -19,6 +19,8 @@ import {
   places,
   cardsFrom,
   samePlace,
+  legalMoves,
+  type Move,
 } from './freecell-logic'
 
 const key = (card: Card) => `${card.suit}-${card.rank}`
@@ -492,4 +494,57 @@ test('samePlace tells one place from another of the same kind or index', () => {
   expect(samePlace({ kind: 'cascade', index: 2 }, { kind: 'cascade', index: 2 })).toBe(true)
   expect(samePlace({ kind: 'cascade', index: 2 }, { kind: 'cascade', index: 3 })).toBe(false)
   expect(samePlace({ kind: 'free-cell', index: 2 }, { kind: 'foundation', index: 2 })).toBe(false)
+})
+
+test('every move legalMoves lists is one move accepts', () => {
+  for (const seed of [1, 2, 3]) {
+    const state = newGame(seeded(seed))
+
+    for (const each of legalMoves(state)) {
+      expect(move(state, each.from, each.to, each.count)).not.toBeNull()
+    }
+  }
+})
+
+test('legalMoves sends a sequence onto a cascade with as many cards as fit, and into an empty cascade at each count', () => {
+  const state = table([[card(2, 'spades'), ...sequence(9, 3)], [card(10, 'spades')], []])
+  const toCascades = (moves: Move[], index: number) => moves.filter((each) => samePlace(each.to, cascade(index)))
+
+  expect(toCascades(legalMoves(state), 1)).toEqual([{ from: cascade(0), to: cascade(1), count: 3 }])
+  expect(toCascades(legalMoves(state), 2).map((each) => each.count)).toEqual([1, 2, 3])
+})
+
+test('legalMoves lists an Ace onto the first empty foundation only, and a card into the first empty free cell only', () => {
+  const ace = card(1, 'hearts')
+  const moves = legalMoves(table([[ace]], [card(5, 'clubs'), null, null, null], [[card(1, 'spades')], [], [], []]))
+  const fromAce = moves.filter((each) => samePlace(each.from, cascade(0)))
+
+  expect(fromAce.map((each) => each.to)).toEqual([foundation(1), freeCell(1)])
+})
+
+test('legalMoves never moves a free cell card to another free cell, a whole cascade into an empty one, or a foundation card', () => {
+  const state = table(
+    [[card(9, 'spades')], []],
+    [card(5, 'clubs'), null, null, null],
+    [[card(1, 'hearts')], [], [], []],
+  )
+  const moves = legalMoves(state)
+
+  expect(moves.some((each) => each.from.kind === 'free-cell' && each.to.kind === 'free-cell')).toBe(false)
+  expect(moves.some((each) => samePlace(each.from, cascade(0)) && samePlace(each.to, cascade(1)))).toBe(false)
+  expect(moves.some((each) => each.from.kind === 'foundation')).toBe(false)
+})
+
+test('legalMoves is empty when nothing can move', () => {
+  const reds = [2, 4, 6, 8, 10, 12].flatMap((rank) => [card(rank, 'hearts'), card(rank, 'diamonds')]).slice(0, 8)
+  const kings = (['hearts', 'diamonds', 'clubs', 'spades'] as const).map((suit) => card(13, suit))
+
+  expect(
+    legalMoves(
+      table(
+        reds.map((red) => [red]),
+        kings,
+      ),
+    ),
+  ).toEqual([])
 })

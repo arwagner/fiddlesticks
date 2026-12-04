@@ -404,6 +404,8 @@ h1 {
   justify-content: flex-end;
   gap: 0.25rem;
   padding-right: 0.35rem;
+  /* A row's clue reads across, however narrow the board gets: wrapped, its numbers would stack like a column's. */
+  white-space: nowrap;
 }
 
 .nono-cell {

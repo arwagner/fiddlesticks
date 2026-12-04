@@ -14,6 +14,9 @@ export const CARD_H = 120
 // Fraction of the card height at which the rank+pip index sits (its text baseline). card-draw.ts draws
 // against this, and a game that fans cards over each other derives the fan from it.
 export const INDEX_BASELINE = 0.36
+// How far a face-up card fanned over another sits below it, unscaled: the index's baseline, plus air for
+// the glyphs that dip below it, so the card on top never clips the rank and suit beneath.
+export const FACE_UP_FAN_STEP = Math.round(CARD_H * INDEX_BASELINE) + 10
 
 export type Rect = { x: number; y: number; w: number; h: number }
 

@@ -14,7 +14,8 @@ export const games: GameItem[] = [
   {
     title: 'Decant',
     genre: 'Puzzle',
-    description: 'Pour layered sand from bottle to bottle until every bottle is filled with a single color.',
+    description:
+      'Pour layered sand from bottle to bottle until the tall tube is full and every bottle holds a single color.',
   },
   {
     title: 'Pipes',

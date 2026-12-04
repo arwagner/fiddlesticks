@@ -328,3 +328,58 @@ export function tapMove(state: GameState, from: Place, index: number): Move | nu
 
   return to ? { from, to, count } : null
 }
+
+// How many cards at the foot of a cascade make a sequence: 1 for a lone foot, 0 for an empty cascade.
+function sequenceLength(cascade: Card[]): number {
+  let length = cascade.length === 0 ? 0 : 1
+
+  while (length < cascade.length && goesOnto(cascade[cascade.length - length], cascade[cascade.length - length - 1])) {
+    length += 1
+  }
+
+  return length
+}
+
+// Every move a player could make that changes something, each once. A card never comes back down off a
+// foundation (neither a tap nor a drag takes it), and moves that are the same in effect are listed once: of
+// the empty foundations, empty cascades and empty free cells only the first is a destination, a free cell's
+// card never goes to another free cell, and a whole cascade never goes into an empty one.
+export function legalMoves(state: GameState): Move[] {
+  const firstEmptyFoundation = places('foundation').find((place) => state.foundations[place.index].length === 0)
+  const firstEmptyCascade = places('cascade').find((place) => isEmptyCascade(state, place))
+  const firstEmptyFreeCell = places('free-cell').find((place) => state.freeCells[place.index] === null)
+  const destinations = [
+    ...places('foundation').filter((place) => state.foundations[place.index].length > 0),
+    ...(firstEmptyFoundation ? [firstEmptyFoundation] : []),
+    ...places('cascade').filter((place) => !isEmptyCascade(state, place)),
+    ...(firstEmptyCascade ? [firstEmptyCascade] : []),
+    ...(firstEmptyFreeCell ? [firstEmptyFreeCell] : []),
+  ]
+  const sources: { from: Place; most: number }[] = [
+    ...places('cascade').map((from) => ({ from, most: sequenceLength(state.cascades[from.index]) })),
+    ...places('free-cell').map((from) => ({ from, most: state.freeCells[from.index] ? 1 : 0 })),
+  ]
+  const moves: Move[] = []
+
+  for (const { from, most } of sources) {
+    for (const to of destinations) {
+      if (from.kind === 'free-cell' && to.kind === 'free-cell') {
+        continue
+      }
+
+      const counts = Array.from({ length: Math.min(most, capacity(state, to)) }, (_, index) => index + 1)
+
+      for (const count of counts) {
+        const cards = cardsToTake(state, from, count)
+        const pointless =
+          isEmptyCascade(state, to) && from.kind === 'cascade' && count === state.cascades[from.index].length
+
+        if (cards && !pointless && !samePlace(from, to) && canPutDown(state, cards, to)) {
+          moves.push({ from, to, count })
+        }
+      }
+    }
+  }
+
+  return moves
+}
