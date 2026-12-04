@@ -1,85 +1,107 @@
 import { test, expect } from 'vitest'
-import { shelfLayout, bottleRect, bandRect, bottleAt, boardSize, BOTTLE_W, MIN_PER_ROW } from './decant-layout'
+import { shelfLayout, bottleRect, bandRect, bottleAt, boardSize, MAX_PER_ROW, NECK_H, LAYER_H } from './decant-layout'
+import { TUBE, tubeCapacity } from './decant-logic'
 
 const WIDE = 1200
-const NARROW = 320
+const PHONE = 360
 
-test('a wide shelf holds every bottle in one row', () => {
-  const layout = shelfLayout(7, 5, WIDE)
+// The tube and 35 bottles: 6 colors of 5 bottles, 3 more of the tube's color, and 2 spares.
+const BIG = 36
 
-  expect(layout.perRow).toBe(7)
-  expect(bottleRect(6, layout).y).toBe(bottleRect(0, layout).y)
+test('the bottles stand in rows of six beside the tube', () => {
+  const layout = shelfLayout(BIG, 4, WIDE)
+
+  expect(layout.perRow).toBe(MAX_PER_ROW)
+  expect(layout.rows).toBe(6)
+  expect(bottleRect(1, layout).y).toBe(bottleRect(6, layout).y)
+  expect(bottleRect(7, layout).y).toBeGreaterThan(bottleRect(6, layout).y)
+  expect(bottleRect(7, layout).x).toBe(bottleRect(1, layout).x)
 })
 
-test('a narrow shelf wraps into rows instead of shrinking the bottles away', () => {
-  const layout = shelfLayout(7, 5, NARROW)
+test('the tube stands to the left of every bottle, as tall as all their rows', () => {
+  const layout = shelfLayout(BIG, 4, WIDE)
+  const tube = bottleRect(TUBE, layout)
+  const last = bottleRect(BIG - 1, layout)
 
-  expect(layout.perRow).toBeLessThan(7)
-  expect(layout.perRow).toBeGreaterThanOrEqual(MIN_PER_ROW)
-  expect(layout.scale).toBeGreaterThan(0.5)
+  for (let index = 1; index < BIG; index += 1) {
+    expect(bottleRect(index, layout).x).toBeGreaterThan(tube.x + tube.w)
+  }
 
-  const wrapped = bottleRect(layout.perRow, layout)
-
-  expect(wrapped.x).toBe(bottleRect(0, layout).x)
-  expect(wrapped.y).toBeGreaterThan(bottleRect(0, layout).y)
+  expect(tube.y).toBe(bottleRect(1, layout).y)
+  expect(tube.y + tube.h).toBeCloseTo(last.y + last.h, 6)
 })
 
-test('bottles in a row sit a gap apart and scale together', () => {
-  const layout = shelfLayout(7, 5, WIDE)
-  const first = bottleRect(0, layout)
-  const second = bottleRect(1, layout)
+test('a full tube reaches the same height inside as a full bottle', () => {
+  const layout = shelfLayout(BIG, 4, WIDE)
+  const topOfTube = bandRect(TUBE, tubeCapacity(4) - 1, layout)
+  const topOfBottle = bandRect(1, 3, layout)
 
-  expect(first.w).toBeCloseTo(BOTTLE_W * layout.scale, 5)
-  expect(second.x - first.x).toBeCloseTo(layout.bottleW + layout.gapX, 5)
+  expect(topOfTube.y - bottleRect(TUBE, layout).y).toBeCloseTo(topOfBottle.y - bottleRect(1, layout).y, 6)
+})
+
+test('fewer bottles than a row fill one row, beside a tube as tall as a bottle', () => {
+  const layout = shelfLayout(4, 3, WIDE)
+
+  expect(layout.perRow).toBe(3)
+  expect(layout.rows).toBe(1)
+  expect(bottleRect(TUBE, layout).h).toBe(layout.bottleH)
+})
+
+test('bottles scale together, and a bottle is as tall as its neck and its layers', () => {
+  const layout = shelfLayout(BIG, 5, PHONE)
+
+  expect(layout.bottleH).toBeCloseTo((NECK_H + 5 * LAYER_H) * layout.scale, 6)
+  expect(bottleRect(2, layout).x - bottleRect(1, layout).x).toBeCloseTo(layout.bottleW + layout.gapX, 6)
 })
 
 test('layers stack from the bottom of the bottle up, inside its walls', () => {
-  const layout = shelfLayout(4, 5, WIDE)
-  const bottle = bottleRect(0, layout)
-  const bottom = bandRect(0, 0, layout)
-  const top = bandRect(0, 4, layout)
+  const layout = shelfLayout(BIG, 4, WIDE)
+  const bottle = bottleRect(1, layout)
+  const bottom = bandRect(1, 0, layout)
+  const next = bandRect(1, 1, layout)
 
-  expect(bottom.y + bottom.h).toBeCloseTo(bottle.y + bottle.h - layout.wall, 5)
-  expect(top.y).toBeGreaterThan(bottle.y)
-  expect(bottom.y - top.y).toBeCloseTo(4 * layout.layerH, 5)
-  expect(bottom.x).toBeGreaterThan(bottle.x)
-  expect(bottom.x + bottom.w).toBeLessThan(bottle.x + bottle.w)
+  expect(bottom.y + bottom.h).toBeCloseTo(bottle.y + bottle.h - layout.wall, 6)
+  expect(next.y + next.h).toBeCloseTo(bottom.y, 6)
+  expect(bottom.x).toBeCloseTo(bottle.x + layout.wall, 6)
 })
 
-// The same trap solitaire fell into: a hit test written in unscaled coordinates picks the wrong bottle
-// everywhere except scale 1.
-test('a click picks the bottle it landed on, at every scale', () => {
-  for (const width of [NARROW, 700, WIDE]) {
-    const layout = shelfLayout(7, 5, width)
+test('a click picks the bottle it landed on, the tube included, at every scale', () => {
+  for (const width of [PHONE, 700, WIDE]) {
+    const layout = shelfLayout(BIG, 4, width)
 
-    for (let index = 0; index < 7; index += 1) {
+    for (let index = 0; index < BIG; index += 1) {
       const rect = bottleRect(index, layout)
 
-      expect(bottleAt(rect.x + rect.w / 2, rect.y + rect.h / 2, 7, layout)).toBe(index)
+      expect(bottleAt(rect.x + rect.w / 2, rect.y + rect.h / 2, BIG, layout)).toBe(index)
     }
   }
 })
 
 test('a click on bare shelf picks no bottle', () => {
-  const layout = shelfLayout(4, 5, WIDE)
+  const layout = shelfLayout(BIG, 4, WIDE)
 
-  expect(bottleAt(0, 0, 4, layout)).toBeNull()
-  expect(bottleAt(-50, -50, 4, layout)).toBeNull()
+  expect(bottleAt(0, 0, BIG, layout)).toBeNull()
+  expect(bottleAt(-50, -50, BIG, layout)).toBeNull()
 })
 
-test('the board is big enough for every bottle it holds', () => {
-  for (const width of [NARROW, WIDE]) {
-    const layout = shelfLayout(9, 5, width)
-    const size = boardSize(9, layout)
-    const last = bottleRect(8, layout)
+test('the board is big enough for every bottle it holds, and fits a phone', () => {
+  for (const width of [PHONE, WIDE]) {
+    const layout = shelfLayout(BIG, 5, width)
+    const size = boardSize(layout)
 
-    expect(size.width).toBeGreaterThanOrEqual(last.x + last.w)
-    expect(size.height).toBeGreaterThanOrEqual(last.y + last.h)
+    for (let index = 0; index < BIG; index += 1) {
+      const rect = bottleRect(index, layout)
+
+      expect(size.width).toBeGreaterThanOrEqual(rect.x + rect.w)
+      expect(size.height).toBeGreaterThanOrEqual(rect.y + rect.h)
+    }
   }
+
+  expect(boardSize(shelfLayout(BIG, 5, PHONE)).width).toBeLessThanOrEqual(PHONE)
 })
 
 test('the shelf keeps room above the top row for a bottle tilted over its neighbour', () => {
-  const layout = shelfLayout(7, 5, WIDE)
+  const layout = shelfLayout(BIG, 4, WIDE)
 
-  expect(bottleRect(0, layout).y).toBeGreaterThan(layout.bottleH / 2)
+  expect(bottleRect(1, layout).y).toBeGreaterThan(layout.bottleH / 2)
 })

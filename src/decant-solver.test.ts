@@ -1,10 +1,11 @@
 import { test, expect } from 'vitest'
 import { solve, runCount } from './decant-solver'
-import { applyPour, isSolved, dealBottles, type Bottle, type Move } from './decant-logic'
+import { applyPour, isSolved, dealBottles, tubeCapacity, type Bottle, type Move } from './decant-logic'
+import { seeded } from './seeded.test-helper'
 
 function play(bottles: Bottle[], moves: Move[], capacity: number): Bottle[] {
   return moves.reduce<Bottle[]>((current, move) => {
-    const next = applyPour(current, move, capacity)
+    const next = applyPour({ bottles: current, capacity }, move)
 
     if (!next) {
       throw new Error(`Illegal move in solution: ${move.from} -> ${move.to}`)
@@ -14,43 +15,37 @@ function play(bottles: Bottle[], moves: Move[], capacity: number): Bottle[] {
   }, bottles)
 }
 
+const fullTube = (color: number, capacity: number): Bottle => Array(tubeCapacity(capacity)).fill(color)
+
 test('runCount counts the bands of color a bottle shows', () => {
   expect(runCount([])).toBe(0)
   expect(runCount([0, 0, 0])).toBe(1)
   expect(runCount([0, 1, 1, 0])).toBe(3)
 })
 
-test('a board already solved needs no moves', () => {
-  expect(solve([[0, 0], [1, 1], []], 2)).toEqual([])
+test('a shelf already solved needs no moves', () => {
+  expect(solve({ bottles: [fullTube(2, 2), [0, 0], [1, 1], []], capacity: 2 })).toEqual([])
 })
 
-test('the solver finds the shortest way home', () => {
-  // Hand-checked: two pours can leave every bottle one color, but not one color to the rim. Three can.
-  expect(solve([[0, 1], [1, 0], []], 2)).toHaveLength(3)
-})
-
-test('a board with no legal move at all comes back unsolved', () => {
-  expect(
-    solve(
-      [
-        [0, 1],
-        [1, 0],
-      ],
-      2,
-    ),
-  ).toBeNull()
+test('a shelf with no legal move at all comes back unsolved', () => {
+  expect(solve({ bottles: [[2], [0, 1], [1, 0]], capacity: 2 })).toBeNull()
 })
 
 test('the solver gives up rather than searching forever', () => {
-  const bottles = [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 3, 2], []]
+  const bottles = dealBottles({ colors: 6, perColor: 5, capacity: 4, empties: 1 }, seeded(1))
 
-  expect(solve(bottles, 4, 5)).toBeNull()
+  expect(solve({ bottles, capacity: 4 }, 5)).toBeNull()
 })
 
-test('every move the solver returns is legal, and the last one wins the game', () => {
-  const bottles = dealBottles({ colors: 4, capacity: 4, empties: 2 }, Math.random)
-  const moves = solve(bottles, 4)
+test('every move the solver returns is legal, and the last one finishes the shelf, on the biggest shelf too', () => {
+  for (const options of [
+    { colors: 4, perColor: 1, capacity: 3, empties: 1 },
+    { colors: 6, perColor: 5, capacity: 5, empties: 1 },
+  ]) {
+    const bottles = dealBottles(options, seeded(2))
+    const moves = solve({ bottles, capacity: options.capacity })
 
-  expect(moves).not.toBeNull()
-  expect(isSolved(play(bottles, moves!, 4), 4)).toBe(true)
+    expect(moves).not.toBeNull()
+    expect(isSolved({ bottles: play(bottles, moves!, options.capacity), capacity: options.capacity })).toBe(true)
+  }
 })

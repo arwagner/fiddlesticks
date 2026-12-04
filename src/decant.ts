@@ -4,17 +4,28 @@ import {
   undo,
   pourAmount,
   DEFAULT_DEAL,
+  TUBE,
   type Bottle,
   type GameState,
-  type GameOptions,
+  type DealOptions,
   type Move,
 } from './decant-logic'
 import { solve } from './decant-solver'
-import { shelfLayout, bottleRect, bandInRect, bottleAt, boardSize, type Layout, type Rect } from './decant-layout'
+import {
+  shelfLayout,
+  bottleRect,
+  bandInRect,
+  bottleAt,
+  boardSize,
+  layerHeight,
+  type Layout,
+  type Rect,
+} from './decant-layout'
 
-// The knobs the toolbar offers. Every combination deals in well under a tenth of a second; more colors
-// than this against a single spare bottle leaves the solver rejecting deals all day.
+// The knobs the toolbar offers. The biggest shelf, 6 colors of 5 bottles at 5 layers, still solves in a
+// tenth of a second.
 export const COLOR_CHOICES = [4, 5, 6]
+export const PER_COLOR_CHOICES = [1, 2, 3, 4, 5]
 export const LAYER_CHOICES = [3, 4, 5]
 export const EMPTY_CHOICES = [1, 2]
 
@@ -68,8 +79,8 @@ function optionsHtml(values: number[], chosen: number): string {
 
 export function setupDecant(
   container: HTMLElement,
-  options: Partial<GameOptions> = {},
-  createGame: (options: Partial<GameOptions>) => GameState = newGame,
+  options: Partial<DealOptions> = {},
+  createGame: (options: Partial<DealOptions>) => GameState = newGame,
 ): void {
   const settings = { ...DEFAULT_DEAL, ...options }
 
@@ -81,6 +92,9 @@ export function setupDecant(
         <button id="decant-hint" type="button">Hint</button>
         <label class="decant-knob">Colors
           <select id="decant-colors">${optionsHtml(COLOR_CHOICES, settings.colors)}</select>
+        </label>
+        <label class="decant-knob">Bottles per color
+          <select id="decant-per-color">${optionsHtml(PER_COLOR_CHOICES, settings.perColor)}</select>
         </label>
         <label class="decant-knob">Layers
           <select id="decant-layers">${optionsHtml(LAYER_CHOICES, settings.capacity)}</select>
@@ -102,6 +116,7 @@ export function setupDecant(
   const undoButtonElement = container.querySelector<HTMLButtonElement>('#decant-undo')
   const hintButtonElement = container.querySelector<HTMLButtonElement>('#decant-hint')
   const colorSelectElement = container.querySelector<HTMLSelectElement>('#decant-colors')
+  const perColorSelectElement = container.querySelector<HTMLSelectElement>('#decant-per-color')
   const layerSelectElement = container.querySelector<HTMLSelectElement>('#decant-layers')
   const emptySelectElement = container.querySelector<HTMLSelectElement>('#decant-empties')
 
@@ -113,6 +128,7 @@ export function setupDecant(
     !undoButtonElement ||
     !hintButtonElement ||
     !colorSelectElement ||
+    !perColorSelectElement ||
     !layerSelectElement ||
     !emptySelectElement
   ) {
@@ -132,6 +148,7 @@ export function setupDecant(
   const undoButton = undoButtonElement
   const hintButton = hintButtonElement
   const colorSelect = colorSelectElement
+  const perColorSelect = perColorSelectElement
   const layerSelect = layerSelectElement
   const emptySelect = emptySelectElement
   const ctx = context
@@ -147,7 +164,7 @@ export function setupDecant(
   function updateCanvasSize(): void {
     layout = shelfLayout(state.bottles.length, state.capacity, Math.max(280, container.clientWidth - 16))
 
-    const size = boardSize(state.bottles.length, layout)
+    const size = boardSize(layout)
     const width = Math.ceil(size.width)
     const height = Math.ceil(size.height)
 
@@ -188,13 +205,13 @@ export function setupDecant(
     ctx.closePath()
   }
 
-  function drawSand(rect: Rect, contents: Contents): void {
+  function drawSand(rect: Rect, contents: Contents, layerH: number): void {
     ctx.save()
     bottlePath(rect)
     ctx.clip()
 
     for (let layer = 0; layer < contents.layers.length; layer += 1) {
-      const band = bandInRect(rect, layer, layout)
+      const band = bandInRect(rect, layer, layerH, layout)
       ctx.fillStyle = SAND[contents.layers[layer] % SAND.length]
       ctx.fillRect(band.x, band.y, band.w, band.h)
       // A lighter line where one layer meets the next, so five of one color still read as five.
@@ -203,8 +220,8 @@ export function setupDecant(
     }
 
     if (contents.partialLayers > 0) {
-      const base = bandInRect(rect, contents.layers.length, layout)
-      const height = contents.partialLayers * layout.layerH
+      const base = bandInRect(rect, contents.layers.length, layerH, layout)
+      const height = contents.partialLayers * layerH
       ctx.fillStyle = SAND[contents.partialColor % SAND.length]
       ctx.fillRect(base.x, base.y + base.h - height, base.w, height)
     }
@@ -212,14 +229,14 @@ export function setupDecant(
     ctx.restore()
   }
 
-  function drawBottle(rect: Rect, contents: Contents, outline: string | null, dashed = false): void {
+  function drawBottle(rect: Rect, contents: Contents, layerH: number, outline: string | null, dashed = false): void {
     ctx.save()
     bottlePath(rect)
     ctx.fillStyle = GLASS_FILL
     ctx.fill()
     ctx.restore()
 
-    drawSand(rect, contents)
+    drawSand(rect, contents, layerH)
 
     ctx.save()
     bottlePath(rect)
@@ -360,6 +377,7 @@ export function setupDecant(
         partialColor: color,
         partialLayers: amount - moved,
       },
+      layout.layerH,
       LIT,
     )
     ctx.restore()
@@ -386,20 +404,16 @@ export function setupDecant(
         contents.partialLayers = moved
       }
 
-      drawBottle({ ...rect, y: rect.y - lift }, contents, outline.color, outline.dashed)
+      drawBottle({ ...rect, y: rect.y - lift }, contents, layerHeight(index, layout), outline.color, outline.dashed)
     }
 
     drawPour(now)
   }
 
   function render(): void {
-    const par = state.par === null ? '' : ` · Par ${state.par}`
-
     const pours = `${state.moves} ${state.moves === 1 ? 'pour' : 'pours'}`
 
-    status.textContent = state.won
-      ? `Solved in ${pours}.${state.par === null ? '' : ` Par was ${state.par}.`}`
-      : `Pours: ${state.moves}${par}`
+    status.textContent = state.won ? `Solved in ${pours}.` : `Pours: ${state.moves}`
     status.classList.toggle('decant-status-won', state.won)
     undoButton.disabled = state.past.length === 0
     hintButton.disabled = state.won
@@ -464,18 +478,12 @@ export function setupDecant(
       return
     }
 
-    // With nothing picked up yet, a click picks the bottle to pour from — an empty one has nothing to give.
-    if (selected === null) {
-      selected = state.bottles[index].length > 0 ? index : null
-      draw()
-      return
-    }
+    // A click with nothing picked up, or on a bottle that will not take the pour, picks the bottle to pour
+    // from. An empty bottle has nothing to give, and the tube never gives sand back.
+    const amount = selected === null ? 0 : pourAmount(state, { from: selected, to: index })
 
-    const amount = pourAmount(state.bottles[selected], state.bottles[index], state.capacity)
-
-    // A bottle that will not take the pour is read as picking a new one to pour from instead.
-    if (amount === 0) {
-      selected = state.bottles[index].length > 0 ? index : null
+    if (selected === null || amount === 0) {
+      selected = index !== TUBE && state.bottles[index].length > 0 ? index : null
       draw()
       return
     }
@@ -487,6 +495,7 @@ export function setupDecant(
     state = createGame({
       ...options,
       colors: Number(colorSelect.value),
+      perColor: Number(perColorSelect.value),
       capacity: Number(layerSelect.value),
       empties: Number(emptySelect.value),
     })
@@ -518,7 +527,7 @@ export function setupDecant(
       return
     }
 
-    const moves = solve(state.bottles, state.capacity)
+    const moves = solve(state)
 
     hint = moves && moves.length > 0 ? moves[0] : null
     note.textContent = moves
@@ -528,7 +537,7 @@ export function setupDecant(
     render()
   })
 
-  for (const select of [colorSelect, layerSelect, emptySelect]) {
+  for (const select of [colorSelect, perColorSelect, layerSelect, emptySelect]) {
     // A new setting means a new puzzle. There is no way to keep the current shelf.
     select.addEventListener('change', deal)
   }
