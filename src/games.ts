@@ -32,4 +32,10 @@ export const games: GameItem[] = [
     genre: 'Card Game',
     description: 'Every card is dealt face up. Use the four free cells to build each suit up from Ace to King.',
   },
+  {
+    title: 'Depot',
+    genre: 'Puzzle',
+    description:
+      'Send cars and buses off the lot to the bays, so every passenger in the queue boards a vehicle of their color.',
+  },
 ]

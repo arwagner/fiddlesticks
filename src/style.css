@@ -1007,3 +1007,87 @@ h1 {
     margin-left: 0;
   }
 }
+
+.depot {
+  margin-top: 1rem;
+}
+
+.depot-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.depot-toolbar button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+
+.depot-toolbar button:hover:not(:disabled) {
+  border-color: var(--focus);
+}
+
+.depot-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.depot-knob {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+.depot-knob select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+}
+
+#depot-status {
+  font-size: 0.95rem;
+  margin-left: auto;
+}
+
+#depot-status.depot-status-won {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.depot-note {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  margin-bottom: 0.6rem;
+  min-height: 1.2rem;
+}
+
+.depot-note.depot-note-stuck {
+  color: #ff8f7a;
+  font-weight: 700;
+}
+
+#depot-canvas {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(165deg, #1c2a31, #121c21);
+  display: block;
+}
+
+@media (max-width: 700px) {
+  #depot-status {
+    margin-left: 0;
+  }
+}
