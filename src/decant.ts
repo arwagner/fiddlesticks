@@ -21,6 +21,7 @@ import {
   type Layout,
   type Rect,
 } from './decant-layout'
+import { SAND } from './palette'
 
 // The knobs the toolbar offers. The biggest shelf, 6 colors of 5 bottles at 5 layers, still solves in a
 // tenth of a second.
@@ -28,9 +29,6 @@ export const COLOR_CHOICES = [4, 5, 6]
 export const PER_COLOR_CHOICES = [1, 2, 3, 4, 5]
 export const LAYER_CHOICES = [3, 4, 5]
 export const EMPTY_CHOICES = [1, 2]
-
-// One per color, in deal order. Neighbouring bottles never share a hue at a glance.
-export const SAND = ['#e0583f', '#f0a63a', '#ecd85f', '#79c46a', '#4bb8d0', '#7f7ce6', '#cd6bd0', '#c9a07a']
 
 const GLASS_LINE = 'rgba(214, 250, 240, 0.5)'
 const GLASS_FILL = 'rgba(255, 255, 255, 0.05)'
