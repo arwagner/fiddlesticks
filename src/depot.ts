@@ -3,8 +3,10 @@ import {
   drive,
   arrive,
   refusalOf,
+  fills,
   DEFAULT_DEAL,
   SEATS,
+  type Boarding,
   type DealOptions,
   type GameState,
   type Vehicle,
@@ -22,6 +24,9 @@ import {
   pathLength,
   pointAlong,
   headingOf,
+  seatOffset,
+  seatPoint,
+  seatRadius,
   type Layout,
   type Point,
 } from './depot-layout'
@@ -42,6 +47,10 @@ const SEAT_TAKEN = '#fff6e0'
 const CELLS_PER_SECOND = 16
 const SHAKE_MS = 280
 
+// Passengers set off from the front of the queue one after another, and each takes a moment to reach a seat.
+const BOARD_GAP_MS = 110
+const WALK_MS = 420
+
 const PROMPT = 'Tap a vehicle with a clear road ahead to send it to a bay.'
 
 type Trip = {
@@ -49,6 +58,17 @@ type Trip = {
   path: Point[]
   length: number
   began: number
+}
+
+// A passenger on the way from the front of the queue to a seat.
+type Walker = {
+  boarding: Boarding
+  leaves: number // when they step out of the queue
+  lands: number // when they sit down
+}
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
 }
 
 function prefersReducedMotion(): boolean {
@@ -136,6 +156,7 @@ export function setupDepot(
   let state = start
   let drives = new Map<number, Trip>() // by bay
   let departures: Trip[] = []
+  let walkers: Walker[] = [] // in the order they board
   let shakes = new Map<number, number>() // vehicle id to when the shake began
   let animating = false
   let layout: Layout = layoutFor(container.clientWidth)
@@ -216,21 +237,11 @@ export function setupDepot(
       ctx.closePath()
       ctx.fill()
     } else {
-      const seats = SEATS[vehicle.kind]
-      const rows = seats / 2
-      const top = -h / 2 + cell * 0.48
-      const pitch = (h - cell * 0.66) / rows
-
-      for (let seat = 0; seat < seats; seat += 1) {
+      for (let seat = 0; seat < SEATS[vehicle.kind]; seat += 1) {
+        const offset = seatOffset(vehicle, seat, layout)
         ctx.fillStyle = seat < seated ? SEAT_TAKEN : SEAT_EMPTY
         ctx.beginPath()
-        ctx.arc(
-          (seat % 2 === 0 ? -1 : 1) * w * 0.2,
-          top + Math.floor(seat / 2) * pitch + pitch / 2,
-          cell * 0.11,
-          0,
-          Math.PI * 2,
-        )
+        ctx.arc(offset.x, offset.y, seatRadius(layout), 0, Math.PI * 2)
         ctx.fill()
       }
     }
@@ -278,18 +289,30 @@ export function setupDepot(
     }
   }
 
-  function drawQueue(): void {
-    const radius = passengerRadius(layout)
+  // Everyone still standing in the queue, as the player sees it: the passengers who have boarded under the rules
+  // but not yet set off, then the rest.
+  function standing(now: number): number[] {
+    const waiting = walkers.filter((walker) => walker.leaves > now).map((walker) => walker.boarding.vehicle.color)
 
-    for (let place = state.queue.length - 1; place >= 0; place -= 1) {
-      const at = passengerPoint(place, layout)
-      ctx.fillStyle = colorOf(state.queue[place])
-      ctx.beginPath()
-      ctx.arc(at.x, at.y, radius, 0, Math.PI * 2)
-      ctx.fill()
+    return [...waiting, ...state.queue]
+  }
+
+  function drawPassenger(at: Point, color: number, radius: number): void {
+    ctx.fillStyle = colorOf(color)
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  function drawQueue(now: number): void {
+    const radius = passengerRadius(layout)
+    const queue = standing(now)
+
+    for (let place = queue.length - 1; place >= 0; place -= 1) {
+      drawPassenger(passengerPoint(place, layout), queue[place], radius)
     }
 
-    if (state.queue.length > 0) {
+    if (queue.length > 0) {
       const front = passengerPoint(0, layout)
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = 2
@@ -315,11 +338,47 @@ export function setupDepot(
     return ((now - trip.began) / 1000) * CELLS_PER_SECOND * layout.cell
   }
 
+  // Passengers bound for this vehicle who have not sat down yet.
+  function onTheWay(vehicle: Vehicle, now: number): number {
+    return walkers.filter((walker) => walker.boarding.vehicle.id === vehicle.id && walker.lands > now).length
+  }
+
+  // A vehicle the rules have already sent off full, still in its bay until its last passenger sits down.
+  function filling(bay: number): Vehicle | null {
+    const last = walkers.find((walker) => walker.boarding.bay === bay && fills(walker.boarding))
+
+    return last ? last.boarding.vehicle : null
+  }
+
+  // How far along its road a drive is, held on the road below its bay while the vehicle before it fills up.
+  function driven(bay: number, trip: Trip, now: number): number {
+    const distance = Math.min(trip.length, travelled(trip, now))
+    const held = filling(bay) ? trip.length - layout.cell * 2.6 : trip.length
+
+    return Math.min(distance, held)
+  }
+
+  function drawWalkers(now: number): void {
+    const from = passengerPoint(0, layout)
+
+    for (const walker of walkers) {
+      if (walker.leaves > now || walker.lands <= now) {
+        continue
+      }
+
+      const { bay, vehicle, seat } = walker.boarding
+      const to = seatPoint(bay, vehicle, seat, layout)
+      const t = easeInOut((now - walker.leaves) / (walker.lands - walker.leaves))
+      const radius = passengerRadius(layout) + (seatRadius(layout) - passengerRadius(layout)) * t
+      drawPassenger({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }, vehicle.color, radius)
+    }
+  }
+
   function draw(now = performance.now()): void {
     updateCanvasSize()
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     drawGround()
-    drawQueue()
+    drawQueue(now)
 
     for (const vehicle of state.lot) {
       const rect = vehicleRect(vehicle, layout)
@@ -333,14 +392,19 @@ export function setupDepot(
     }
 
     state.bays.forEach((bay, index) => {
-      if (bay && bay.arrived) {
-        const rect = bayRect(index, layout)
-        drawVehicle(bay.vehicle, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, 0, bay.seated)
+      const rect = bayRect(index, layout)
+      const middle = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+      const full = filling(index)
+
+      if (full) {
+        drawVehicle(full, middle, 0, SEATS[full.kind] - onTheWay(full, now))
+      } else if (bay && bay.arrived) {
+        drawVehicle(bay.vehicle, middle, 0, bay.seated - onTheWay(bay.vehicle, now))
       }
     })
 
-    for (const trip of drives.values()) {
-      const at = pointAlong(trip.path, travelled(trip, now))
+    for (const [bay, trip] of drives) {
+      const at = pointAlong(trip.path, driven(bay, trip, now))
       drawVehicle(trip.vehicle, at, at.heading, 0)
     }
 
@@ -348,34 +412,46 @@ export function setupDepot(
       const at = pointAlong(trip.path, travelled(trip, now))
       drawVehicle(trip.vehicle, at, at.heading, SEATS[trip.vehicle.kind])
     }
+
+    drawWalkers(now)
   }
 
-  function render(): void {
+  function render(now = performance.now()): void {
     const taps = `${state.taps} ${state.taps === 1 ? 'tap' : 'taps'}`
+    // The end is told once the board has caught up with the rules: nobody walking, nothing driving to a bay.
+    const outcome = drives.size === 0 && walkers.length === 0 ? state.outcome : 'playing'
 
-    status.textContent = state.outcome === 'solved' ? `Solved in ${taps}.` : `Waiting: ${state.queue.length}`
-    status.classList.toggle('depot-status-won', state.outcome === 'solved')
-    note.classList.toggle('depot-note-stuck', state.outcome === 'stuck')
+    status.textContent = outcome === 'solved' ? `Solved in ${taps}.` : `Waiting: ${standing(now).length}`
+    status.classList.toggle('depot-status-won', outcome === 'solved')
+    note.classList.toggle('depot-note-stuck', outcome === 'stuck')
 
-    if (state.outcome === 'stuck') {
+    if (outcome === 'stuck') {
       note.textContent =
         'Stuck: every bay is taken and the front passenger has nothing to board. Retry or start a new puzzle.'
-    } else if (state.outcome === 'solved') {
+    } else if (outcome === 'solved') {
       note.textContent = 'Everyone aboard, and the lot is clear.'
     }
 
     retryButton.disabled = state.taps === 0
-    draw()
+    draw(now)
   }
 
   function step(now: number): void {
     for (const [bay, trip] of drives) {
-      if (travelled(trip, now) >= trip.length) {
+      if (driven(bay, trip, now) >= trip.length) {
         drives.delete(bay)
         reach(bay, now)
       }
     }
 
+    // A passenger who fills a vehicle sends it off as they sit down.
+    for (const walker of walkers) {
+      if (walker.lands <= now && fills(walker.boarding)) {
+        departures.push(trip(walker.boarding.vehicle, departPath(walker.boarding.bay, layout), walker.lands))
+      }
+    }
+
+    walkers = walkers.filter((walker) => walker.lands > now)
     departures = departures.filter((trip) => travelled(trip, now) < trip.length)
 
     for (const [id, began] of shakes) {
@@ -384,13 +460,13 @@ export function setupDepot(
       }
     }
 
-    if (drives.size === 0 && departures.length === 0 && shakes.size === 0) {
+    if (drives.size === 0 && walkers.length === 0 && departures.length === 0 && shakes.size === 0) {
       animating = false
-      render()
+      render(now)
       return
     }
 
-    render()
+    render(now)
     requestAnimationFrame(step)
   }
 
@@ -405,15 +481,21 @@ export function setupDepot(
     return { vehicle, path, length: pathLength(path), began }
   }
 
-  // The vehicle in this bay has got there: passengers board, and full vehicles leave.
+  // The vehicle in this bay has got there: passengers board, and full vehicles leave. On the board they set off
+  // one after another, behind anyone still to leave the queue from an earlier arrival.
   function reach(bay: number, now: number): void {
     const arrived = arrive(state, bay)
     state = arrived.state
 
-    if (!prefersReducedMotion()) {
-      for (const departure of arrived.departed) {
-        departures.push(trip(departure.vehicle, departPath(departure.bay, layout), now))
-      }
+    if (prefersReducedMotion()) {
+      return
+    }
+
+    let leaves = Math.max(now, walkers.length > 0 ? walkers[walkers.length - 1].leaves + BOARD_GAP_MS : now)
+
+    for (const boarding of arrived.boardings) {
+      walkers.push({ boarding, leaves, lands: leaves + WALK_MS })
+      leaves += BOARD_GAP_MS
     }
   }
 
@@ -469,6 +551,7 @@ export function setupDepot(
     state = game
     drives = new Map()
     departures = []
+    walkers = []
     shakes = new Map()
     note.textContent = PROMPT
     render()

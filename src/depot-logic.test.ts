@@ -12,6 +12,7 @@ import {
   parkVehicles,
   queueFor,
   wins,
+  fills,
   SEATS,
   type Vehicle,
 } from './depot-logic'
@@ -75,7 +76,8 @@ test('arriving lets the front passengers board, and a full vehicle leaves and fr
   const driven = drive(game, 0)!
   const arrived = arrive(driven.state, driven.bay)
 
-  expect(arrived.departed.map((departure) => departure.vehicle.id)).toEqual([0])
+  expect(arrived.boardings.map((boarding) => boarding.seat)).toEqual([0, 1, 2, 3])
+  expect(arrived.boardings.filter(fills).map((boarding) => boarding.vehicle.id)).toEqual([0])
   expect(arrived.state.bays).toEqual([null, null])
   expect(arrived.state.queue).toEqual([0, ...repeat(1, 3)])
 })

@@ -173,17 +173,22 @@ export function drive(state: GameState, id: number): { state: GameState; bay: nu
   return { state: { ...next, outcome: outcomeOf(next) }, bay }
 }
 
-export type Departure = { bay: number; vehicle: Vehicle }
+// One passenger getting into one seat, the seats counted from 0. The passenger who takes the last seat fills
+// the vehicle, and it leaves.
+export type Boarding = { bay: number; vehicle: Vehicle; seat: number }
+
+export function fills(boarding: Boarding): boolean {
+  return boarding.seat === SEATS[boarding.vehicle.kind] - 1
+}
 
 // The front passenger boards the leftmost arrived vehicle of their color, until the front passenger has none.
 // A full vehicle leaves at once and frees its bay.
-function board(bays: Bay[], queue: number[]): { bays: Bay[]; queue: number[]; departed: Departure[] } {
+function board(bays: Bay[], queue: number[]): { bays: Bay[]; queue: number[]; boardings: Boarding[] } {
   const next = [...bays]
-  const departed: Departure[] = []
-  let boarded = 0
+  const boardings: Boarding[] = []
 
-  while (boarded < queue.length) {
-    const color = queue[boarded]
+  while (boardings.length < queue.length) {
+    const color = queue[boardings.length]
     const index = next.findIndex((bay) => bay !== null && bay.arrived && bay.vehicle.color === color)
 
     if (index === -1) {
@@ -191,26 +196,20 @@ function board(bays: Bay[], queue: number[]): { bays: Bay[]; queue: number[]; de
     }
 
     const waiting = next[index]!
-    const seated = waiting.seated + 1
-    boarded += 1
-
-    if (seated === SEATS[waiting.vehicle.kind]) {
-      next[index] = null
-      departed.push({ bay: index, vehicle: waiting.vehicle })
-    } else {
-      next[index] = { ...waiting, seated }
-    }
+    const boarding = { bay: index, vehicle: waiting.vehicle, seat: waiting.seated }
+    boardings.push(boarding)
+    next[index] = fills(boarding) ? null : { ...waiting, seated: waiting.seated + 1 }
   }
 
-  return { bays: next, queue: queue.slice(boarded), departed }
+  return { bays: next, queue: queue.slice(boardings.length), boardings }
 }
 
-// The vehicle in this bay has got there: passengers board, and the vehicles they fill leave.
-export function arrive(state: GameState, bay: number): { state: GameState; departed: Departure[] } {
+// The vehicle in this bay has got there: passengers board, in queue order, and the vehicles they fill leave.
+export function arrive(state: GameState, bay: number): { state: GameState; boardings: Boarding[] } {
   const waiting = state.bays[bay]
 
   if (!waiting || waiting.arrived) {
-    return { state, departed: [] }
+    return { state, boardings: [] }
   }
 
   const bays = [...state.bays]
@@ -218,7 +217,7 @@ export function arrive(state: GameState, bay: number): { state: GameState; depar
   const boarded = board(bays, state.queue)
   const next = { ...state, bays: boarded.bays, queue: boarded.queue }
 
-  return { state: { ...next, outcome: outcomeOf(next) }, departed: boarded.departed }
+  return { state: { ...next, outcome: outcomeOf(next) }, boardings: boarded.boardings }
 }
 
 // A tap and the arrival straight after it, for replaying a game without the drive in between.

@@ -3,7 +3,7 @@
 //
 // From the top: the queue, winding back and forth; the bays side by side; then the lot with a road around it.
 // A vehicle drives straight off the lot onto the road, round to the top, and up into its bay.
-import { cellsOf, LENGTH, type Facing, type Vehicle } from './depot-logic'
+import { cellsOf, LENGTH, SEATS, type Facing, type Vehicle } from './depot-logic'
 
 export type Point = { x: number; y: number }
 export type Rect = { x: number; y: number; w: number; h: number }
@@ -217,4 +217,26 @@ export function headingOf(facing: Facing): number {
 // A vehicle's size when it is drawn heading up: one cell wide, its length long, less a gap all round.
 export function vehicleSize(vehicle: Vehicle, layout: Layout): { w: number; h: number } {
   return { w: layout.cell * 0.82, h: LENGTH[vehicle.kind] * layout.cell - layout.cell * 0.18 }
+}
+
+// Where a seat is, from the centre of a vehicle drawn heading up: two to a row, filled front to back.
+export function seatOffset(vehicle: Vehicle, seat: number, layout: Layout): Point {
+  const { w, h } = vehicleSize(vehicle, layout)
+  const rows = SEATS[vehicle.kind] / 2
+  const top = -h / 2 + layout.cell * 0.48
+  const pitch = (h - layout.cell * 0.66) / rows
+
+  return { x: (seat % 2 === 0 ? -1 : 1) * w * 0.2, y: top + Math.floor(seat / 2) * pitch + pitch / 2 }
+}
+
+export function seatRadius(layout: Layout): number {
+  return layout.cell * 0.11
+}
+
+// Where a seat is on the board, for the vehicle waiting in this bay.
+export function seatPoint(bay: number, vehicle: Vehicle, seat: number, layout: Layout): Point {
+  const middle = centre(bayRect(bay, layout))
+  const offset = seatOffset(vehicle, seat, layout)
+
+  return { x: middle.x + offset.x, y: middle.y + offset.y }
 }

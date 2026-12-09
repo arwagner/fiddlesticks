@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { test, expect, beforeEach } from 'vitest'
+import { test, expect, beforeEach, vi } from 'vitest'
 import { setupDepot } from './depot'
 import { newGameFrom, type DealOptions, type GameState, type Vehicle } from './depot-logic'
 import { depotLayout, vehicleRect } from './depot-layout'
@@ -139,4 +139,48 @@ test('a new puzzle follows the knobs in the toolbar', () => {
   element.querySelector<HTMLSelectElement>('#depot-bays')!.dispatchEvent(new Event('change'))
 
   expect(asked[asked.length - 1]).toEqual({ size: 6, colors: 3, bays: 4 })
+})
+
+// Motion on, with the clock and the animation frames in the test's hands.
+function withMotion(): { advance: (ms: number) => void } {
+  let now = 0
+  let frames: FrameRequestCallback[] = []
+  window.matchMedia = ((query: string) => ({ matches: false, media: query })) as typeof window.matchMedia
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  window.requestAnimationFrame = (callback) => {
+    frames.push(callback)
+    return frames.length
+  }
+
+  return {
+    advance: (ms) => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+        now += 16
+        const due = frames
+        frames = []
+        due.forEach((callback) => callback(now))
+      }
+    },
+  }
+}
+
+test('passengers leave the queue one after another to board, and the end waits until the last one sits down', () => {
+  const clock = withMotion()
+  const element = mount(() => newGameFrom(4, [car(0, 2, 0, 0, 'up')], 2, repeat(2, 4)))
+
+  tapVehicle(element, car(0, 2, 0, 0, 'up'))
+  expect(text(element, '#depot-status')).toBe('Waiting: 4')
+
+  // The car drives round to its bay, and the first passenger sets off as it arrives.
+  for (let frame = 0; frame < 300 && text(element, '#depot-status') === 'Waiting: 4'; frame += 1) {
+    clock.advance(16)
+  }
+
+  expect(text(element, '#depot-status')).toBe('Waiting: 3')
+  clock.advance(150)
+  expect(text(element, '#depot-status')).toBe('Waiting: 2')
+
+  clock.advance(2000)
+  expect(text(element, '#depot-status')).toBe('Solved in 1 tap.')
+  vi.restoreAllMocks()
 })
