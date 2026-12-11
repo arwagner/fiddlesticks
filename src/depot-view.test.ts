@@ -54,6 +54,7 @@ function repeat(color: number, count: number): number[] {
 const LOT = [car(0, 0, 3, 0, 'right'), car(1, 1, 2, 2, 'down'), car(2, 2, 0, 0, 'up')]
 const QUEUE = [...repeat(2, 4), ...repeat(1, 4), ...repeat(0, 4)]
 const WIDTH = 280 // what the view falls back to when jsdom reports no container width
+const HEIGHT = 768 - 32 // jsdom's window, less the space the view keeps under the board
 
 function mount(game: () => GameState = () => newGameFrom(4, LOT, 2, QUEUE)) {
   const element = document.createElement('div')
@@ -65,7 +66,7 @@ function mount(game: () => GameState = () => newGameFrom(4, LOT, 2, QUEUE)) {
 
 function tapVehicle(element: HTMLElement, vehicle: Vehicle): void {
   const canvas = element.querySelector<HTMLCanvasElement>('#depot-canvas')!
-  const layout = depotLayout(4, 2, QUEUE.length, WIDTH)
+  const layout = depotLayout(4, 2, QUEUE.length, { width: WIDTH, height: HEIGHT })
   const rect = vehicleRect(vehicle, layout)
 
   press(() => ({ target: canvas, clientX: rect.x + rect.w / 2, clientY: rect.y + rect.h / 2 }))

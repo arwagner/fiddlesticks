@@ -1078,8 +1078,9 @@ h1 {
 }
 
 #depot-canvas {
-  width: 100%;
   max-width: 100%;
+  height: auto;
+  margin: 0 auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: linear-gradient(165deg, #1c2a31, #121c21);

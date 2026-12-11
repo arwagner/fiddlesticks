@@ -1,12 +1,18 @@
-// Where everything in Depot sits at whatever width the page gives (no DOM), and the roads vehicles drive.
+// Where everything in Depot sits in whatever room the page gives (no DOM), and the roads vehicles drive.
 // depot.ts draws from this and hit-tests against it.
 //
-// From the top: the queue, winding back and forth; the bays side by side; then the lot with a road around it.
-// A vehicle drives straight off the lot onto the road, round to the top, and up into its bay.
+// The board comes in two shapes, and takes whichever lets it draw bigger:
+// - tall, for a phone: from the top, the queue winding back and forth, the bays side by side, then the lot
+//   with a road around it;
+// - wide, for a bigger screen: the lot with its road on the left, the top road running on to the right, the
+//   bays hanging off it and the queue winding below them.
+// A vehicle drives straight off the lot onto the road, round to the top, and into its bay from above.
 import { cellsOf, LENGTH, SEATS, type Facing, type Vehicle } from './depot-logic'
 
 export type Point = { x: number; y: number }
 export type Rect = { x: number; y: number; w: number; h: number }
+export type Room = { width: number; height: number }
+export type Shape = 'tall' | 'wide'
 
 // Sizes in cells.
 const ROAD = 1.4
@@ -21,70 +27,156 @@ const MIN_CELL = 22
 const MAX_CELL = 52
 
 export type Layout = {
+  shape: Shape
   size: number
   bays: number
   cell: number
   width: number
   height: number
   perRow: number // passengers in one row of the queue
-  queueTop: number
-  queueBottom: number // the centre of the front row
+  queueLeft: number // the left edge of a row of the queue
+  queueFront: number // the centre of the front row
+  rowStep: number // from one row of the queue to the one behind it: up in the tall shape, down in the wide
+  baysLeft: number
   bayTop: number
   lot: Rect
+  roads: Rect[] // the ring round the lot, and in the wide shape the top road on to the bays
 }
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value))
 }
 
-// `passengers` is the queue's length at the deal, so the board keeps its height as the queue shortens.
-export function depotLayout(size: number, bays: number, passengers: number, containerWidth: number): Layout {
+function baysWidth(bays: number): number {
+  return bays * BAY_W + (bays - 1) * BAY_GAP
+}
+
+// A shape laid out in cells, before the cell size is known.
+type Plan = {
+  shape: Shape
+  across: number
+  down: number
+  perRow: number
+  queueLeft: number
+  queueFront: number
+  rowStep: number
+  baysLeft: number
+  bayTop: number
+  lot: Rect
+  roads: Rect[]
+}
+
+function rowsFor(passengers: number, perRow: number): number {
+  return Math.max(1, Math.ceil(passengers / perRow))
+}
+
+function tallPlan(size: number, bays: number, passengers: number): Plan {
   const across = size + 2 * ROAD + 2 * MARGIN
-  const cell = clamp(containerWidth / across, MIN_CELL, MAX_CELL)
-  const width = across * cell
-  const perRow = Math.max(1, Math.floor((width - 2 * MARGIN * cell) / (DOT_STEP * cell)))
-  const rows = Math.max(1, Math.ceil(passengers / perRow))
-  const queueTop = MARGIN * cell
-  const queueBottom = queueTop + (rows - 0.5) * DOT_STEP * cell
-  const bayTop = queueTop + rows * DOT_STEP * cell + MARGIN * cell
-  const lotTop = bayTop + BAY_H * cell + ROAD * cell
-  const lot = { x: (MARGIN + ROAD) * cell, y: lotTop, w: size * cell, h: size * cell }
+  const perRow = Math.max(1, Math.floor((across - 2 * MARGIN) / DOT_STEP))
+  const rows = rowsFor(passengers, perRow)
+  const bayTop = MARGIN + rows * DOT_STEP + MARGIN
+  const lot = { x: MARGIN + ROAD, y: bayTop + BAY_H + ROAD, w: size, h: size }
 
   return {
+    shape: 'tall',
+    across,
+    down: lot.y + size + ROAD + MARGIN,
+    perRow,
+    queueLeft: (across - perRow * DOT_STEP) / 2,
+    queueFront: MARGIN + (rows - 0.5) * DOT_STEP,
+    rowStep: -DOT_STEP,
+    baysLeft: (across - baysWidth(bays)) / 2,
+    bayTop,
+    lot,
+    roads: [{ x: MARGIN, y: lot.y - ROAD, w: size + 2 * ROAD, h: size + 2 * ROAD }],
+  }
+}
+
+// The queue is made as wide as it must be to fit below the bays in the height of the lot and its road.
+function widePlan(size: number, bays: number, passengers: number): Plan {
+  const lot = { x: MARGIN + ROAD, y: MARGIN + ROAD, w: size, h: size }
+  const ring = { x: MARGIN, y: MARGIN, w: size + 2 * ROAD, h: size + 2 * ROAD }
+  const panelLeft = ring.x + ring.w + MARGIN
+  const fitRows = Math.max(1, Math.floor((size + ROAD - BAY_H - MARGIN) / DOT_STEP))
+  const perRow = Math.max(Math.floor(baysWidth(bays) / DOT_STEP), Math.ceil(passengers / fitRows))
+  const rows = rowsFor(passengers, perRow)
+  const panel = Math.max(baysWidth(bays), perRow * DOT_STEP)
+  const across = panelLeft + panel + MARGIN
+  const bayTop = lot.y
+  const queueTop = bayTop + BAY_H + MARGIN
+
+  return {
+    shape: 'wide',
+    across,
+    down: Math.max(ring.y + ring.h, queueTop + rows * DOT_STEP) + MARGIN,
+    perRow,
+    queueLeft: panelLeft + (panel - perRow * DOT_STEP) / 2,
+    queueFront: queueTop + DOT_STEP / 2,
+    rowStep: DOT_STEP,
+    baysLeft: panelLeft + (panel - baysWidth(bays)) / 2,
+    bayTop,
+    lot,
+    roads: [ring, { x: ring.x + ring.w - ROAD, y: ring.y, w: across - (ring.x + ring.w - ROAD), h: ROAD }],
+  }
+}
+
+function widthCell(plan: Plan, room: Room): number {
+  return clamp(room.width / plan.across, MIN_CELL, MAX_CELL)
+}
+
+function fittedCell(plan: Plan, room: Room): number {
+  return Math.min(widthCell(plan, room), clamp(room.height / plan.down, MIN_CELL, MAX_CELL))
+}
+
+function scaled(rect: Rect, cell: number): Rect {
+  return { x: rect.x * cell, y: rect.y * cell, w: rect.w * cell, h: rect.h * cell }
+}
+
+// `passengers` is the queue's length at the deal, so the board keeps its size as the queue shortens. The wide
+// shape is taken when it would fit the room drawn bigger than the tall one. Otherwise the board is tall and as
+// wide as the room, however far down it runs: on a phone, scrolling beats vehicles too small to tap.
+export function depotLayout(size: number, bays: number, passengers: number, room: Room): Layout {
+  const tall = tallPlan(size, bays, passengers)
+  const wide = widePlan(size, bays, passengers)
+  const plan = fittedCell(wide, room) > fittedCell(tall, room) ? wide : tall
+  const cell = plan === wide ? fittedCell(wide, room) : widthCell(tall, room)
+
+  return {
+    shape: plan.shape,
     size,
     bays,
     cell,
-    width,
-    height: lotTop + lot.h + (ROAD + MARGIN) * cell,
-    perRow,
-    queueTop,
-    queueBottom,
-    bayTop,
-    lot,
+    width: plan.across * cell,
+    height: plan.down * cell,
+    perRow: plan.perRow,
+    queueLeft: plan.queueLeft * cell,
+    queueFront: plan.queueFront * cell,
+    rowStep: plan.rowStep * cell,
+    baysLeft: plan.baysLeft * cell,
+    bayTop: plan.bayTop * cell,
+    lot: scaled(plan.lot, cell),
+    roads: plan.roads.map((road) => scaled(road, cell)),
   }
 }
 
 export function bayRect(index: number, layout: Layout): Rect {
   const w = BAY_W * layout.cell
   const gap = BAY_GAP * layout.cell
-  const all = layout.bays * w + (layout.bays - 1) * gap
-  const left = (layout.width - all) / 2
 
-  return { x: left + index * (w + gap), y: layout.bayTop, w, h: BAY_H * layout.cell }
+  return { x: layout.baysLeft + index * (w + gap), y: layout.bayTop, w, h: BAY_H * layout.cell }
 }
 
-// Where the passenger this far back from the front stands. The front row runs left to right just above the
-// bays; each row behind it turns back the other way.
+// Where the passenger this far back from the front stands. The front row runs left to right beside the bays;
+// each row behind it, further from them, turns back the other way.
 export function passengerPoint(place: number, layout: Layout): Point {
   const step = DOT_STEP * layout.cell
   const row = Math.floor(place / layout.perRow)
   const along = place % layout.perRow
   const column = row % 2 === 0 ? along : layout.perRow - 1 - along
-  const rowWidth = layout.perRow * step
 
   return {
-    x: (layout.width - rowWidth) / 2 + (column + 0.5) * step,
-    y: layout.queueBottom - row * step,
+    x: layout.queueLeft + (column + 0.5) * step,
+    y: layout.queueFront + row * layout.rowStep,
   }
 }
 

@@ -51,6 +51,9 @@ const SHAKE_MS = 280
 const BOARD_GAP_MS = 110
 const WALK_MS = 420
 
+// Space kept under the board for the page's own padding.
+const BELOW_BOARD = 32
+
 const PROMPT = 'Tap a vehicle with a clear road ahead to send it to a bay.'
 
 type Trip = {
@@ -159,14 +162,22 @@ export function setupDepot(
   let walkers: Walker[] = [] // in the order they board
   let shakes = new Map<number, number>() // vehicle id to when the shake began
   let animating = false
-  let layout: Layout = layoutFor(container.clientWidth)
+  let layout: Layout = layoutFor()
 
-  function layoutFor(width: number): Layout {
-    return depotLayout(start.size, start.bays.length, start.queue.length, Math.max(280, width - 16))
+  // The room is the container's width and the height left in the window below the canvas's top, so the whole
+  // board shows without scrolling when there is space for it.
+  function layoutFor(): Layout {
+    const top = canvas.getBoundingClientRect().top + window.scrollY
+    const room = {
+      width: Math.max(280, container.clientWidth - 16),
+      height: Math.max(280, window.innerHeight - top - BELOW_BOARD),
+    }
+
+    return depotLayout(start.size, start.bays.length, start.queue.length, room)
   }
 
   function updateCanvasSize(): void {
-    layout = layoutFor(container.clientWidth)
+    layout = layoutFor()
     const width = Math.ceil(layout.width)
     const height = Math.ceil(layout.height)
 
@@ -250,17 +261,12 @@ export function setupDepot(
   }
 
   function drawGround(): void {
-    const ringPad = layout.cell * 1.4
-
     ctx.fillStyle = ROAD_FILL
-    roundedRect(
-      layout.lot.x - ringPad,
-      layout.lot.y - ringPad,
-      layout.lot.w + 2 * ringPad,
-      layout.lot.h + 2 * ringPad,
-      layout.cell * 0.6,
-    )
-    ctx.fill()
+
+    for (const road of layout.roads) {
+      roundedRect(road.x, road.y, road.w, road.h, layout.cell * 0.6)
+      ctx.fill()
+    }
 
     ctx.fillStyle = LOT_FILL
     ctx.fillRect(layout.lot.x, layout.lot.y, layout.lot.w, layout.lot.h)
