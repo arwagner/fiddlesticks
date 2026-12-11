@@ -176,6 +176,55 @@ _Avoid_: Tip, clue
 The tube full, and every bottle empty or full of one color.
 _Avoid_: Complete, won (in UI text)
 
+## Depot
+
+**Lot**:
+The grid the vehicles are parked on at the start.
+_Avoid_: Board (in UI text), grid, car park
+
+**Vehicle**:
+A car or a bus, of one color, facing one of four directions along the lot.
+_Avoid_: Bus (when a car could be meant), piece
+
+**Car**:
+A vehicle two cells long with 4 seats.
+
+**Bus**:
+A vehicle three cells long with 8 seats.
+
+**Seat**:
+Room for one passenger in a vehicle.
+_Avoid_: Capacity, slot
+
+**Blocked**:
+A vehicle with another vehicle between its front and the lot's edge. Tapping it does nothing but shake it.
+_Avoid_: Stuck (that is the whole depot)
+
+**Bay**:
+A place a vehicle waits for passengers once it has driven off the lot. There are a few, side by side.
+_Avoid_: Slot (that is Cards'), spot, parking space
+
+**Queue**:
+The line of passengers waiting to board, in order. All of it is shown.
+_Avoid_: Crowd, line
+
+**Passenger**:
+One person in the queue, of one color. Every color has exactly as many passengers as its vehicles have seats.
+_Avoid_: Person, rider
+
+**Board**:
+The passenger at the front of the queue getting into a waiting vehicle of their color, leftmost bay first. A
+full vehicle drives away and frees its bay.
+_Avoid_: Load, enter
+
+**Stuck**:
+Every bay taken and no waiting vehicle of the front passenger's color. The game is lost.
+_Avoid_: Blocked (that is one vehicle), game over
+
+**Solved**:
+Every passenger boarded and every vehicle gone.
+_Avoid_: Complete, won (in UI text)
+
 ## Cards
 
 Terms shared by the card games (Solitaire, FreeCell). Each game's own piles get their own section.
