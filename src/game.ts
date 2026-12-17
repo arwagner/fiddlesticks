@@ -7,6 +7,7 @@ import { setupPipes } from './pipes'
 import { setupBridges } from './bridges'
 import { setupFreeCell } from './freecell'
 import { setupDepot } from './depot'
+import { setupSkein } from './skein'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 
@@ -35,6 +36,7 @@ const launchers = new Map<string, Launcher>([
   [slugify('Bridges'), { rootId: 'bridges-root', setup: (container) => setupBridges(container) }],
   [slugify('FreeCell'), { rootId: 'freecell-root', setup: (container) => setupFreeCell(container) }],
   [slugify('Depot'), { rootId: 'depot-root', setup: (container) => setupDepot(container) }],
+  [slugify('Skein'), { rootId: 'skein-root', setup: (container) => setupSkein(container) }],
 ])
 
 const gameMap = new Map(games.map((game) => [slugify(game.title), game]))

@@ -1092,3 +1092,71 @@ h1 {
     margin-left: 0;
   }
 }
+
+.skein {
+  margin-top: 1rem;
+}
+
+.skein-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.skein-toolbar button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+
+.skein-toolbar button:hover:not(:disabled) {
+  border-color: var(--focus);
+}
+
+.skein-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#skein-status {
+  font-size: 0.95rem;
+  margin-left: auto;
+}
+
+#skein-status.skein-status-won {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.skein-note {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  margin-bottom: 0.6rem;
+  min-height: 1.2rem;
+}
+
+.skein-note.skein-note-stuck {
+  color: #ff8f7a;
+  font-weight: 700;
+}
+
+#skein-canvas {
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(165deg, #1d2147, #121530);
+  display: block;
+}
+
+@media (max-width: 700px) {
+  #skein-status {
+    margin-left: 0;
+  }
+}

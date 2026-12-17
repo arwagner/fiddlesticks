@@ -38,4 +38,10 @@ export const games: GameItem[] = [
     description:
       'Send cars and buses off the lot to the bays, so every passenger in the queue boards a vehicle of their color.',
   },
+  {
+    title: 'Skein',
+    genre: 'Puzzle',
+    description:
+      'Hook spools from the lanes onto the spindles, so every stitch on the turning ring winds off onto a spool of its color.',
+  },
 ]
