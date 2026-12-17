@@ -205,14 +205,12 @@ export function setupSkein(
     }
 
     // Arrows just inside the ring, the way it turns.
-    const size = track * 0.32
-    const quarter = layout.length / 4
-
-    for (let side = 0; side < 4; side += 1) {
-      const at = ringPoint(quarter * side + quarter * 0.3, layout)
+    const size = layout.unit * 0.13
+    for (const distance of layout.arrows) {
+      const at = ringPoint(distance, layout)
       const inward = at.heading + Math.PI / 2
-      const x = at.x + Math.cos(inward) * track * 1.05
-      const y = at.y + Math.sin(inward) * track * 1.05
+      const x = at.x + Math.cos(inward) * (track / 2 + layout.unit * 0.25)
+      const y = at.y + Math.sin(inward) * (track / 2 + layout.unit * 0.25)
 
       ctx.save()
       ctx.translate(x, y)
@@ -265,27 +263,41 @@ export function setupSkein(
     }
   }
 
+  // Away from the ring, square to the track at the needle: down in the tall shape, right in the wide.
+  function outward(): number {
+    return needlePoint(layout).heading - Math.PI / 2
+  }
+
   function drawNeedle(): void {
     const needle = needlePoint(layout)
-    const reach = layout.track * 0.9
+    // Just outside the track, pointing at the stitch it takes, so it hides none of the ring's colors.
+    const tip = layout.track / 2 + 2
+    const reach = layout.unit * 0.3
 
+    ctx.save()
+    ctx.translate(needle.x, needle.y)
+    ctx.rotate(outward())
     ctx.strokeStyle = NEEDLE
     ctx.lineWidth = 2.5
     ctx.lineCap = 'round'
     ctx.beginPath()
-    ctx.moveTo(needle.x, needle.y - layout.track * 0.2)
-    ctx.lineTo(needle.x, needle.y + reach)
+    ctx.moveTo(tip + 5, -5)
+    ctx.lineTo(tip, 0)
+    ctx.lineTo(tip + 5, 5)
+    ctx.moveTo(tip, 0)
+    ctx.lineTo(tip + reach, 0)
     ctx.stroke()
-    ctx.lineCap = 'butt'
+    ctx.restore()
   }
 
   function drawThread(to: Rect, color: number): void {
     const needle = needlePoint(layout)
+    const away = layout.track / 2 + 2 + layout.unit * 0.3
 
     ctx.strokeStyle = colorOf(color)
     ctx.lineWidth = 2.5
     ctx.beginPath()
-    ctx.moveTo(needle.x, needle.y + layout.track * 0.6)
+    ctx.moveTo(needle.x + Math.cos(outward()) * away, needle.y + Math.sin(outward()) * away)
     ctx.lineTo(to.x + to.w / 2, to.y + to.h / 2)
     ctx.stroke()
   }

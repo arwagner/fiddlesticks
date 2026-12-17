@@ -1,8 +1,13 @@
 // Where everything in Skein sits in whatever room the page gives (no DOM). skein.ts draws from this and
 // hit-tests against it.
 //
-// From the top: the ring, a rounded rectangle with the needle at the middle of its bottom side; the spindles
-// side by side under the needle; then the lanes, side by side, their top spools nearest the spindles.
+// Two shapes, whichever fits the room with the bigger unit:
+// - tall, for a phone: from the top, the ring, a rounded rectangle with the needle on its bottom side; the spindles side by side under the needle; then the lanes, side by side, their top
+//   spools nearest the spindles. A ring with too many stitches to read whole is drawn bigger than the board,
+//   and the board shows only the stretch round the needle, moved to the left: the bottom side, and the right
+//   side the stitches to come run down.
+// - wide, for a bigger screen: the ring on the left, as tall as the board, with the needle at the middle of its
+//   right side; on the right the spindles above the lanes, as in the tall shape.
 // Sizes are worked out in units of one lane's width, then scaled to fit.
 
 export type Point = { x: number; y: number }
@@ -14,21 +19,27 @@ export type RingPoint = Point & { heading: number }
 
 // Sizes in units.
 const MARGIN = 0.3
-const RING_H = 3.2
-const CORNER = 0.9
-const TRACK = 0.42
+const RING_H = 3.8
+const CORNER = 1.1
+const TRACK = 0.8
 const GAP = 0.5
+const WIDE_GAP = 1 // between the ring and the lanes in the wide shape, room for the needle and its thread
 const SPINDLE_W = 1.5
 const SPINDLE_H = 0.9
 const SPINDLE_GAP = 0.3
 const LANE_W = 0.8
 const SPOOL_STEP = 0.62
 const SPOOL_H = 0.52
+const STITCH_LONG = 0.22 // the least length round the ring for one stitch in the tall shape
+const RING_ASPECT = 1.5 // a ring drawn bigger than the tall board, wide for tall
 
 const MIN_UNIT = 30
 const MAX_UNIT = 80
 
+export type Shape = 'tall' | 'wide'
+
 export type Layout = {
+  shape: Shape
   unit: number
   width: number
   height: number
@@ -41,34 +52,107 @@ export type Layout = {
   track: number
   length: number // all the way round the ring
   needle: number // how far round the ring the needle is, from the top left
+  arrows: number[] // how far round the ring each arrow showing the way it turns is
   spindleTop: number
   laneTop: number
+  laneLeft: number
 }
 
-function down(depth: number): number {
-  return MARGIN + RING_H + GAP + SPINDLE_H + GAP + depth * SPOOL_STEP + MARGIN
+// The board's size in units, and the ring's box, for each shape.
+type Plan = {
+  shape: Shape
+  across: number
+  down: number
+  ring: Rect
+  needleX: number // in the tall shape, where along the board the needle is
+  laneLeft: number
+  spindleTop: number
+}
+
+// The tall ring is the board's width unless its stitches need more length than that, when it grows out past
+// the board's top and left, its bottom right corner staying put.
+function tallRing(lanes: number, stitches: number): Rect {
+  const h = (stitches * STITCH_LONG) / (2 * (1 + RING_ASPECT))
+
+  if (h <= RING_H) {
+    return { x: MARGIN, y: MARGIN, w: lanes, h: RING_H }
+  }
+
+  const w = Math.max(lanes, h * RING_ASPECT)
+
+  return { x: MARGIN + lanes - w, y: MARGIN + RING_H - h, w, h }
+}
+
+function tallPlan(lanes: number, depth: number, stitches: number): Plan {
+  const ring = tallRing(lanes, stitches)
+  const whole = ring.x === MARGIN
+
+  return {
+    shape: 'tall',
+    across: lanes + 2 * MARGIN,
+    down: MARGIN + RING_H + GAP + SPINDLE_H + GAP + depth * SPOOL_STEP + MARGIN,
+    ring,
+    // Over to the left on part of a ring, to show more of the stitches to come.
+    needleX: MARGIN + lanes * (whole ? 0.5 : 0.25),
+    laneLeft: MARGIN,
+    spindleTop: MARGIN + RING_H + GAP,
+  }
+}
+
+function widePlan(lanes: number, depth: number): Plan {
+  const down = MARGIN + SPINDLE_H + GAP + depth * SPOOL_STEP + MARGIN
+  const side = down - 2 * MARGIN
+
+  return {
+    shape: 'wide',
+    across: MARGIN + side + WIDE_GAP + lanes + MARGIN,
+    down,
+    ring: { x: MARGIN, y: MARGIN, w: side, h: side },
+    needleX: 0,
+    laneLeft: MARGIN + side + WIDE_GAP,
+    spindleTop: MARGIN,
+  }
+}
+
+function fit(plan: Plan, room: Room): number {
+  return Math.min(room.width / plan.across, room.height / plan.down)
 }
 
 export function skeinLayout(lanes: number, depth: number, spindles: number, stitches: number, room: Room): Layout {
-  const across = lanes + 2 * MARGIN
-  const unit = Math.max(MIN_UNIT, Math.min(MAX_UNIT, room.width / across, room.height / down(depth)))
+  const tall = tallPlan(lanes, depth, stitches)
+  const wide = widePlan(lanes, depth)
+  const plan = fit(wide, room) > fit(tall, room) ? wide : tall
+  const unit = Math.max(MIN_UNIT, Math.min(MAX_UNIT, fit(plan, room)))
   const track = TRACK * unit
   const ring = {
-    x: MARGIN * unit + track / 2,
-    y: MARGIN * unit + track / 2,
-    w: lanes * unit - track,
-    h: RING_H * unit - track,
+    x: plan.ring.x * unit + track / 2,
+    y: plan.ring.y * unit + track / 2,
+    w: plan.ring.w * unit - track,
+    h: plan.ring.h * unit - track,
   }
   const corner = CORNER * unit
-  const straight = 2 * (ring.w - 2 * corner) + 2 * (ring.h - 2 * corner)
-  const length = straight + 2 * Math.PI * corner
-  const needle = ring.w - 2 * corner + Math.PI * corner + (ring.h - 2 * corner) + (ring.w - 2 * corner) / 2
-  const spindleTop = (MARGIN + RING_H + GAP) * unit
+  const across = ring.w - 2 * corner
+  const upDown = ring.h - 2 * corner
+  const length = 2 * across + 2 * upDown + 2 * Math.PI * corner
+  const arc = (Math.PI / 2) * corner
+  // Round from the top left: the top side and a corner, then on to the middle of the right side, or on round
+  // the right side and a second corner along the bottom to the needle's place on the board.
+  const toBottom = across + 2 * arc + upDown
+  const bottomRight = ring.x + ring.w - corner
+  const needle = plan.shape === 'wide' ? across + arc + upDown / 2 : toBottom + bottomRight - plan.needleX * unit
+  const whole = ring.x >= 0 && ring.y >= 0
+  // A whole ring has one arrow on each side; a ring the board shows only part of, one either side of the
+  // needle and one up the right side.
+  const arrows = whole
+    ? [0, 1, 2, 3].map((side) => (length / 4) * (side + 0.3))
+    : [needle + 0.8 * unit, needle - 1.6 * unit, toBottom - arc - 1.2 * unit]
+  const spindleTop = plan.spindleTop * unit
 
   return {
+    shape: plan.shape,
     unit,
-    width: across * unit,
-    height: down(depth) * unit,
+    width: plan.across * unit,
+    height: plan.down * unit,
     lanes,
     depth,
     spindles,
@@ -78,8 +162,10 @@ export function skeinLayout(lanes: number, depth: number, spindles: number, stit
     track,
     length,
     needle,
+    arrows,
     spindleTop,
     laneTop: spindleTop + (SPINDLE_H + GAP) * unit,
+    laneLeft: plan.laneLeft * unit,
   }
 }
 
@@ -143,7 +229,7 @@ export function stitchPoint(place: number, turned: number, layout: Layout): Ring
   return ringPoint(layout.needle - (place - turned) * stitchStep(layout), layout)
 }
 
-export function needlePoint(layout: Layout): Point {
+export function needlePoint(layout: Layout): RingPoint {
   return ringPoint(layout.needle, layout)
 }
 
@@ -151,8 +237,9 @@ export function spindleRect(spindle: number, layout: Layout): Rect {
   const { unit } = layout
   const all = layout.spindles * SPINDLE_W + (layout.spindles - 1) * SPINDLE_GAP
 
+  // Centred over the lanes.
   return {
-    x: (layout.width - all * unit) / 2 + spindle * (SPINDLE_W + SPINDLE_GAP) * unit,
+    x: layout.laneLeft + ((layout.lanes - all) * unit) / 2 + spindle * (SPINDLE_W + SPINDLE_GAP) * unit,
     y: layout.spindleTop,
     w: SPINDLE_W * unit,
     h: SPINDLE_H * unit,
@@ -163,7 +250,7 @@ export function laneRect(lane: number, layout: Layout): Rect {
   const { unit } = layout
 
   return {
-    x: (MARGIN + lane + (1 - LANE_W) / 2) * unit,
+    x: layout.laneLeft + (lane + (1 - LANE_W) / 2) * unit,
     y: layout.laneTop,
     w: LANE_W * unit,
     h: layout.depth * SPOOL_STEP * unit,
@@ -200,7 +287,7 @@ export function laneAt(point: Point, layout: Layout): number | null {
     return null
   }
 
-  const lane = Math.floor((point.x - MARGIN * unit) / unit)
+  const lane = Math.floor((point.x - layout.laneLeft) / unit)
 
   return lane >= 0 && lane < layout.lanes ? lane : null
 }
