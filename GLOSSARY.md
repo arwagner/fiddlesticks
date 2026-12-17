@@ -225,6 +225,52 @@ _Avoid_: Blocked (that is one vehicle), game over
 Every passenger boarded and every vehicle gone.
 _Avoid_: Complete, won (in UI text)
 
+## Skein
+
+**Ring**:
+The loop of stitches at the top. It turns clockwise, one stitch at a time, carrying each stitch to the
+needle.
+_Avoid_: Hoop, track, loop
+
+**Stitch**:
+One unit of one color of yarn on the ring. Every color has exactly as many stitches as its spools hold.
+_Avoid_: Layer (that is Decant's), block
+
+**Needle**:
+The point at the middle of the ring's bottom side where stitches come off.
+_Avoid_: Head, front
+
+**Lane**:
+One of the columns of spools under the ring. Only its top spool can be hooked.
+_Avoid_: Column, conveyor, cascade (that is FreeCell's)
+
+**Spool**:
+Holds six stitches of one color.
+_Avoid_: Reel, bobbin
+
+**Spindle**:
+A place a hooked spool waits and winds. There are a few, side by side under the needle.
+_Avoid_: Slot (that is Cards'), bay (that is Depot's)
+
+**Hook**:
+Tapping a lane: its top spool goes onto the leftmost free spindle. One step, counted.
+_Avoid_: Pick, grab
+
+**Wind**:
+The stitch at the needle going onto the leftmost hooked spool of its color, and the ring turning on by one.
+Stitches wind until the one at the needle has no spool to go to. A full spool leaves, and the spools right
+of it move left.
+_Avoid_: Pull, unravel
+
+**Stuck**:
+No hooked spool for the stitch at the needle, and no spool can be hooked: every spindle taken, or every lane
+empty. The game is lost.
+_Avoid_: Game over, blocked
+
+**Solved**:
+Every stitch wound off the ring and every spool gone.
+_Avoid_: Complete, won (in UI text)
+
 ## Cards
 
 Terms shared by the card games (Solitaire, FreeCell). Each game's own piles get their own section.
