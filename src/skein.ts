@@ -228,7 +228,8 @@ export function setupSkein(
     }
   }
 
-  // One stitch across the track: a block of its color with a V of darker yarn pointing the way the ring turns.
+  // One stitch across the track: a block of its color, with a V of darker yarn pointing the way the ring turns
+  // when there is room for it.
   function drawStitch(at: { x: number; y: number; heading: number }, color: number, alpha: number): void {
     const long = stitchStep(layout) * 0.92
     const wide = layout.track * 0.84
@@ -239,6 +240,13 @@ export function setupSkein(
     ctx.rotate(at.heading)
     ctx.fillStyle = colorOf(color)
     ctx.fillRect(-long / 2, -wide / 2, long, wide)
+
+    // Too thin a stitch shows its V only as a blur.
+    if (long < 5) {
+      ctx.restore()
+      return
+    }
+
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)'
     ctx.lineWidth = Math.max(1, long * 0.22)
     ctx.beginPath()

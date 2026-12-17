@@ -31,7 +31,7 @@ export type DealOptions = {
   spindles: number
 }
 
-export const DEFAULT_DEAL: DealOptions = { colors: 5, lanes: 6, depth: 4, spindles: 3 }
+export const DEFAULT_DEAL: DealOptions = { colors: 5, lanes: 6, depth: 8, spindles: 3 }
 
 function canHook(state: Omit<GameState, 'outcome'>): boolean {
   return state.hooked.length < state.spindles && state.lanes.some((lane) => lane.length > 0)
